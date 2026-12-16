@@ -3,6 +3,8 @@
 """Static pages: sobre.html (com contato), privacidade.html, termos.html."""
 
 from pathlib import Path
+import json
+from html import escape
 
 HEAD = """<!DOCTYPE html>
 <html lang="pt-BR">
@@ -221,12 +223,40 @@ PAGES = [
 },
 ]
 
+
+def story_collection():
+    posts = json.loads(Path(__file__).with_name('historias.json').read_text(encoding='utf-8'))
+    links, scenes = [], []
+    for n, post in enumerate(posts, 1):
+        title = escape(post['title'])
+        links.append(f'<a href="#cena-{n}">{n:02} · {title}</a>')
+        paragraphs = ''.join('<p>' + escape(part).replace('\n', '<br>') + '</p>' for part in post['text'].split('\n\n'))
+        loading = 'fetchpriority="high"' if n == 1 else 'loading="lazy"'
+        scenes.append(f'''<section id="cena-{n}" class="short-scene">
+          <div><small>{n:02} / 12 · {escape(post['kind'])}</small><h2>{title}</h2></div>
+          <img src="/images/historias/{n:02}.jpg" alt="{escape(post['alt'])}" width="1080" height="1350" {loading}>
+          {paragraphs}
+          <p><a href="{escape(post['url'])}">Ler o texto completo ↗</a> · <a href="#indice">Voltar ao índice</a></p>
+        </section>''')
+    return dict(slug='historias', title='12 histórias curtas sobre emoções e relacionamentos | Amorfy',
+                desc='Do café que acabou à mensagem sem resposta, doze histórias sobre afeto, limites, cuidado e as conversas que ficam para depois.',
+                h1='Quando a gente se reconhece',
+                body='<p>Um pacote de café. Um pedido de desculpas no carro. Uma pergunta que só veio depois do jantar. Escolha por onde começar.</p><p><small>Nove cenas fictícias e três histórias documentadas. Todas as imagens são ilustrações criadas com IA.</small></p><nav id="indice" class="scene-index" aria-label="Escolha uma história">' + ''.join(links) + '</nav>' + ''.join(scenes))
+
+
+PAGES.append(story_collection())
+
 def write_page(meta, out_dir=None):
     out_dir = Path(out_dir) if out_dir is not None else Path(__file__).resolve().parent.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = dict(meta)
     meta["og_image"] = f"https://amorfy.com.br/og/{meta['slug']}.png"
     html = HEAD.format(**meta) + FOOT
+    if meta['slug'] == 'historias':
+        html = (html.replace('/og/historias.png', '/images/historias/01.jpg')
+                .replace('content="image/png"', 'content="image/jpeg"')
+                .replace('content="1200"', 'content="1080"').replace('content="630"', 'content="1350"')
+                .replace('</head>', '<link rel="stylesheet" href="/css/historias.css">\n</head>'))
     path = out_dir / f"{meta['slug']}.html"
     path.write_text(html, encoding="utf-8")
     print(f"OK {path} ({len(html)} bytes)")
